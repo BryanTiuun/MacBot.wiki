@@ -51,9 +51,11 @@ npm prefix -g
 
 ## 1.3 安裝 OpenClaw
 ```bash
+# Install OpenClaw
 npm i -g openclaw
-openclaw --version || true
-which openclaw
+
+# Meet your lobster
+openclaw onboard
 ```
 
 ---
