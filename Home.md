@@ -21,6 +21,184 @@ sudo apt -y install curl wget git unzip jq ca-certificates gnupg lsb-release
 sudo timedatectl set-timezone Asia/Taipei
 timedatectl
 ```
+## 0.3 Lubuntu 啟用 SSH 遠端連線（OpenSSH Server）設定步驟
+
+### 0.3.1. 安裝 OpenSSH Server
+
+在 Lubuntu 本機開終端機（Terminal）執行：
+
+```bash
+sudo apt update
+sudo apt install -y openssh-server
+```
+
+---
+
+### 0.3.2. 啟動 SSH 服務並設為開機自動啟動
+
+```bash
+sudo systemctl enable --now ssh
+sudo systemctl status ssh --no-pager
+```
+
+狀態應看到 `active (running)`。
+
+---
+
+### 0.3.3. 確認 Lubuntu 的 IP 位址（遠端要連的那個）
+
+#### 0.3.3.1 查 IPv4（最常用）
+```bash
+ip a
+```
+
+找到你正在使用的網卡（常見：  
+- Wi‑Fi：`wlp...`  
+- 有線：`enp...`）  
+其下的 `inet x.x.x.x/..` 這個 **IPv4** 就是你要連的 IP。
+
+也可用簡短指令：
+```bash
+hostname -I
+```
+
+> 注意：  
+> - `127.0.0.1`（lo）只能本機用，外部連不到。  
+> - `virbr0` 這類通常是虛擬化網段，多半不是你要從另一台電腦連的介面。
+
+---
+
+### 0.3.4. 確認 SSH 有在對外監聽 22 Port
+
+```bash
+sudo ss -lntp | grep ':22'
+```
+
+你希望看到類似：
+- `0.0.0.0:22`（代表所有 IPv4 介面都可連）
+- 或 `:::22`（代表 IPv6 也可連）
+
+若只看到 `127.0.0.1:22`，代表 sshd 只綁在本機，外部永遠連不到（請見第 7 節）。
+
+---
+
+### 0.3.5. 防火牆（UFW）放行 SSH（若有啟用）
+
+檢查 UFW 狀態：
+
+```bash
+sudo ufw status verbose
+```
+
+若顯示 `Status: active`，放行 22/tcp：
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw reload
+```
+
+---
+
+### 0.3.6. 從另一台電腦連線
+
+#### 0.3.6.1 Linux/macOS
+```bash
+ssh <username>@<Lubuntu_IP>
+```
+
+#### 0.3.6.2 Windows（PowerShell）
+```powershell
+ssh <username>@<Lubuntu_IP>
+```
+
+第一次連線會問是否信任主機指紋，輸入 `yes` 後再輸入該使用者的密碼。
+
+---
+
+### 0.3.7. 常見問題排除（超高頻）
+
+#### 0.3.7.1 `Connection timed out`
+代表「封包到不了 22 port」：  
+常見原因：不同網段/VLAN、Wi‑Fi AP Isolation（用戶端隔離/訪客網）、路由或防火牆阻擋。
+
+**快速檢查：在另一台電腦**
+```bash
+ping -c 4 <Lubuntu_IP>
+nc -vz <Lubuntu_IP> 22
+```
+
+- 若 `ping` 也不通：多半是網路層問題（AP isolation、訪客網、不同 VLAN、IP 已變）
+- 若 `ping` 通但 `nc` 不通：多半是防火牆或 sshd 未對外監聽
+
+---
+
+#### 0.3.7.2 sshd 只綁在 127.0.0.1（外部連不到）
+檢查設定：
+
+```bash
+sudo grep -nE '^(ListenAddress|Port)' /etc/ssh/sshd_config
+```
+
+若看到 `ListenAddress 127.0.0.1`，請將該行註解掉（前面加 `#`）或改成 `0.0.0.0`，再重啟：
+
+```bash
+sudo systemctl restart ssh
+```
+
+---
+
+### 0.3.8. （建議）改用金鑰登入並停用密碼登入（更安全）
+
+#### 0.3.8.1 在「遠端那台」產生金鑰（若還沒有）
+```bash
+ssh-keygen -t ed25519
+```
+
+#### 0.3.8.2 把公鑰放到 Lubuntu
+```bash
+ssh-copy-id <username>@<Lubuntu_IP>
+```
+
+#### 0.3.8.3 測試可用金鑰登入後，再停用密碼登入
+編輯：
+
+```bash
+sudo nano /etc/ssh/sshd_config
+```
+
+設定/確認：
+
+```
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+```
+
+套用：
+
+```bash
+sudo systemctl restart ssh
+```
+
+> 警告：請先確認金鑰登入成功，再關閉密碼登入，避免把自己鎖住。
+
+---
+
+### 0.3.9. （可選）外網連回家裡/公司（不建議直接裸開）
+若要從外網連線，通常需要：  
+- 路由器 Port Forwarding（外部 port → Lubuntu 22）  
+- DDNS（若外網 IP 會變）  
+- 建議改用 VPN（如 Tailscale/WireGuard）或至少只允許金鑰登入並改 port
+
+---
+
+### 0.3.10. 快速總結（你一定會用到的 3 行）
+
+```bash
+sudo apt update && sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
+hostname -I
+```
 
 ---
 
